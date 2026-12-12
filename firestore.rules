@@ -36,7 +36,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['c', 'k', 's', 'r', 't'])
         && cursoOk(request.resource.data.c)
         && request.resource.data.k is string
-        && request.resource.data.k.matches('^([45]-[0-9]-[0-9]|F[45][ftq])$')
+        && request.resource.data.k.matches('^([45]-[0-9]-[0-9]|F[45][a-z])$')
         && request.resource.data.s in ['l', 'v']
         && id == request.resource.data.c + '_' + request.resource.data.k + '_' + request.resource.data.s
         && request.resource.data.r is list

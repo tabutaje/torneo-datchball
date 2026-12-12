@@ -18,7 +18,7 @@ Ejemplo: `https://tabutaje.github.io/torneo-datchball/#/liga/5/clasificacion`
 
 ## Qué hace
 
-- **Ligas por curso** con resumen, partidos al mejor de 3 partidas, clasificación con podio y gran final.
+- **Ligas por curso** con resumen, partidos al mejor de 3 partidas, clasificación con podio y fase final (semifinales y gran final; con 5 equipos, eliminatoria previa 4.º-5.º).
 - **Modo edición** para apuntar resultados, juego limpio y estadísticas de cada jugador (aires, eliminaciones y tarjetas verdes).
 - **Puntos** para cada jugador (aire, juego limpio, compañerismo, esfuerzo…), tocando su ficha.
 - **Autoevaluación** interactiva: cada equipo se puntúa después de cada partido y el profe ve las respuestas en modo edición.

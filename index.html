@@ -580,7 +580,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--muted);f
           <div class="paso"><b>Jornada 1</b><p>Calentamiento, rondas 1 y 2 y clasificación.</p></div>
           <div class="paso"><b>Jornada 2</b><p>Calentamiento, rondas 3 y 4 y clasificación.</p></div>
           <div class="paso"><b>Jornada 3</b><p>Últimas rondas de la liga y tiempo de táctica.</p></div>
-          <div class="paso"><b>¡Gran final!</b><p>Final, partidos por puestos, premios y diplomas.</p></div>
+          <div class="paso"><b>¡Fase final!</b><p>Semifinales, gran final, premios y diplomas.</p></div>
         </div>
       </div>
 
@@ -792,7 +792,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--muted);f
             <li>En <b>Puntos</b>, toca a un jugador para darle puntos por aire, juego limpio, compañerismo, esfuerzo…</li>
             <li>En <b>Autoevaluación</b>, cada equipo se puntúa después de su partido. Tú ves sus respuestas en modo edición.</li>
             <li><b>Clasificación</b>, <b>Jugadores</b> y <b>Juego limpio</b> se calculan solos.</li>
-            <li>Al terminar la liga, crea la <b>gran final</b> desde Partidos.</li>
+            <li>Al terminar la liga, crea la <b>fase final</b> desde Partidos: semifinales (1.º-4.º y 2.º-3.º) y gran final. Con 5 equipos, antes hay una eliminatoria previa entre el 4.º y el 5.º, y su ganador juega contra el 1.º.</li>
           </ol>
           <p class="note">Los datos se guardan solos en este dispositivo. Para verlos en otro, usa <b>Compartir</b> dentro de la liga (crea un enlace con los datos) o las copias de seguridad de abajo.</p>
         </div>
@@ -941,8 +941,9 @@ function normClase(c, nViejo){
   if(c.final && Array.isArray(c.final.seeds)){
     const n = c.final.n === 5 ? 5 : 4, s = c.final.seeds.map(x => parseInt(x, 10));
     if(s.length === n && new Set(s).size === n && s.every(x => x >= 0 && x < n)){
-      o.final = { n, seeds: s, actas: {} };
-      ["f","t","q"].forEach(k => { const a = normActa(c.final.actas && c.final.actas[k]); if(a) o.final.actas[k] = a; });
+      o.final = { v:2, n, seeds: s, actas: {} };
+      if(c.final.v !== 2) o.final._viejo = true;
+      if(c.final.v === 2) ["p","a","b","f"].forEach(k => { const a = normActa(c.final.actas && c.final.actas[k]); if(a) o.final.actas[k] = a; });
     }
   }
   return o;
@@ -986,19 +987,35 @@ function paraEditar(c, m){
   if(!donde[k]) donde[k] = normActa({});
   return donde[k];
 }
+/* Una fase final del formato antiguo se convierte con los cruces de la clasificación actual. */
+function ajustarFinales(){
+  CURSOS.forEach(c => {
+    const f = C(c).final;
+    if(f && f._viejo){ delete f._viejo; if(f.n === C(c).n) f.seeds = calcular(c).map(x => x.i); }
+  });
+}
+const listo = m => m.l !== null && m.v !== null;
+function ganadorDe(c, m){
+  if(!listo(m)) return null;
+  const a = leer(c, m);
+  return decidido(a) ? (a.pl > a.pv ? m.l : m.v) : null;
+}
 function partidosFinal(c){
   const f = finalDe(c);
   if(!f) return [];
-  const s = f.seeds;
-  const t = { id:"F-t", fin:"t", l:s[2], v:s[3], titulo:"3.er y 4.º puesto" };
-  const out = [t, { id:"F-f", fin:"f", l:s[0], v:s[1], titulo:"Gran final" }];
+  const s = f.seeds, out = [];
+  let rival1 = s[3], ph1 = "";
   if(f.n === 5){
-    const at = leer(c, t);
-    out.push({ id:"F-q", fin:"q", l:s[4], v: decidido(at) ? (at.pl > at.pv ? t.v : t.l) : null, titulo:"5.º contra el perdedor del 3.º-4.º" });
+    const p = { id:"F-p", fin:"p", l:s[3], v:s[4], titulo:"Eliminatoria previa · 4.º contra 5.º" };
+    out.push(p);
+    rival1 = ganadorDe(c, p); ph1 = "Ganador de la previa";
   }
+  const a = { id:"F-a", fin:"a", l:s[0], v:rival1, phV:ph1, titulo: f.n === 5 ? "Semifinal 1 · 1.º contra el ganador de la previa" : "Semifinal 1 · 1.º contra 4.º" };
+  const b = { id:"F-b", fin:"b", l:s[1], v:s[2], titulo:"Semifinal 2 · 2.º contra 3.º" };
+  out.push(a, b, { id:"F-f", fin:"f", l:ganadorDe(c, a), v:ganadorDe(c, b), phL:"Ganador de la semifinal 1", phV:"Ganador de la semifinal 2", titulo:"Gran final" });
   return out;
 }
-const todos = c => lista(c).concat(partidosFinal(c).filter(m => m.v !== null));
+const todos = c => lista(c).concat(partidosFinal(c).filter(listo));
 const buscar = (c, id) => (id[0] === "L" ? lista(c) : partidosFinal(c)).find(m => m.id === id);
 
 function lados(c, m, a){
@@ -1135,6 +1152,7 @@ function ruta(){
 }
 const enlaceLiga = (c, sub) => `#/liga/${c}${sub && sub !== "resumen" ? "/" + sub : ""}`;
 function render(){
+  ajustarFinales();
   const prev = R;
   $("#main").classList.remove("quieto");
   R = ruta();
@@ -1221,23 +1239,23 @@ const refrescarKpis = c => { const k = $("#kpis"); if(k) k.innerHTML = htmlKpis(
 /* ---------- liga: partido ---------- */
 const paso = (attrs, etiqueta, val) => `<span class="st${val ? " on" : ""}"><button type="button" class="st-m" ${attrs} data-d="-1" aria-label="Quitar"${val ? "" : " disabled"}>−</button><b>${etiqueta} ${val}</b><button type="button" class="st-p" ${attrs} data-d="1" aria-label="Añadir">+</button></span>`;
 function htmlPartido(c, m, abierto, pop){
-  const cl = C(c), a = leer(c, m), ed = estado.editar && m.v !== null, s = lados(c, m, a);
+  const cl = C(c), a = leer(c, m), ed = estado.editar && listo(m), s = lados(c, m, a);
   let st = { c:"pend", t:"Pendiente" };
   if(empezado(a)) st = acabado(a) ? { c:"fin", t:"Finalizado" } : { c:"vivo", t: a.pl === a.pv && a.pl > 0 ? "Empate a " + a.pl : "En juego" };
   const gana = decidido(a) ? (a.pl > a.pv ? "l" : "v") : "";
   const limL = a.fl.filter(Boolean).length + (a.el ? 1 : 0), limV = a.fv.filter(Boolean).length + (a.ev ? 1 : 0);
   const ptsL = (decidido(a) ? (gana === "l" ? 3 : 1) : 0) + limL, ptsV = (decidido(a) ? (gana === "v" ? 3 : 1) : 0) + limV;
-  const nV = m.v === null ? "Perdedor del 3.º-4.º" : nom(c, m.v);
+  const nL = m.l === null ? m.phL : nom(c, m.l), nV = m.v === null ? m.phV : nom(c, m.v);
 
   const equipo = (t, lado, nombre) => `<div class="m-team${gana === lado ? " gana" : ""}">${masc(c, t)}<b>${esc(nombre)}</b>
     ${ed ? `<div class="pm"><button type="button" data-act="menos" data-lado="${lado}" aria-label="Quitar una partida a ${esc(nombre)}">−</button><button type="button" class="mas" data-act="mas" data-lado="${lado}" aria-label="Partida ganada por ${esc(nombre)}">+</button></div>` : ""}</div>`;
 
   let msg;
-  if(m.v === null) msg = "Se juega cuando acabe el partido por el 3.er puesto";
+  if(!listo(m)) msg = "Se juega cuando se conozcan los dos equipos";
   else if(!empezado(a)) msg = ed ? "Toca <b>+</b> cuando un equipo gane una partida" : "Aún no se ha jugado";
   else if(a.pl === a.pv) msg = a.pl === 0 ? "🥎 En juego…" : "⚔️ ¡Empate a partidas! Jugad otra o un duelo 1 contra 1";
-  else msg = (acabado(a) ? "🎉 ¡Gana " : "👉 Va ganando ") + esc(gana === "l" ? nom(c, m.l) : nV) + (acabado(a) ? "!" : "");
-  const pts = m.fin || m.v === null ? "" : `<small>Puntos de liga: ${esc(nom(c, m.l))} ${ptsL} · ${esc(nV)} ${ptsV}</small>`;
+  else msg = (acabado(a) ? "🎉 ¡Gana " : "👉 Va ganando ") + esc(gana === "l" ? nL : nV) + (acabado(a) ? "!" : "");
+  const pts = m.fin || !listo(m) ? "" : `<small>Puntos de liga: ${esc(nL)} ${ptsL} · ${esc(nV)} ${ptsV}</small>`;
 
   const resumen = (lim, aires, verdes) => `<div>🤝 ${lim} · ✋ ${aires} · 🟩 ${verdes}</div>`;
   const hayAlgo = empezado(a) || limL || limV || a.al + s.l.a + a.av + s.v.a + a.vl + s.l.v + a.vv + s.v.v > 0;
@@ -1255,20 +1273,20 @@ function htmlPartido(c, m, abierto, pop){
     const x = a.jug[j.id] || { a:0, e:0, v:0 }, at = `data-act="jug" data-pid="${j.id}"`;
     return `<div class="jrow"><b>${esc(j.n)}</b><div class="sts">${paso(at + ' data-s="a"', "✋", x.a)}${paso(at + ' data-s="e"', "🎯", x.e)}${paso(at + ' data-s="v"', "🟩", x.v)}</div></div>`;
   }).join("");
-  const hayJug = m.v !== null && (cl.jugadores[m.l].length || cl.jugadores[m.v].length);
+  const hayJug = listo(m) && (cl.jugadores[m.l].length || cl.jugadores[m.v].length);
 
   return `<article class="match" data-m="${m.id}">
     <div class="m-top"><span>${esc(m.titulo)}</span><span class="dcha">${ed && hayAlgo ? `<button type="button" class="m-x" data-act="borrarPartido">Borrar</button>` : ""}<span class="badge ${st.c}">${st.t}</span></span></div>
     <div class="m-score">
-      ${equipo(m.l, "l", nom(c, m.l))}
+      ${equipo(m.l, "l", nL)}
       <div class="m-res"><div class="nums"><span class="n${pop === "l" ? " pop" : ""}">${empezado(a) ? a.pl : "–"}</span><i>:</i><span class="n${pop === "v" ? " pop" : ""}">${empezado(a) ? a.pv : "–"}</span></div><small>partidas</small></div>
       ${equipo(m.v, "v", nV)}
     </div>
     <div class="m-msg">${msg}${pts}</div>
-    ${!ed && hayAlgo && m.v !== null ? `<div class="m-sum">${resumen(limL, a.al + s.l.a, a.vl + s.l.v)}${resumen(limV, a.av + s.v.a, a.vv + s.v.v)}</div>` : ""}
+    ${!ed && hayAlgo && listo(m) ? `<div class="m-sum">${resumen(limL, a.al + s.l.a, a.vl + s.l.v)}${resumen(limV, a.av + s.v.a, a.vv + s.v.v)}</div>` : ""}
     ${ed ? `<div class="m-fair">${fair(m.l, "fl", "el", "al", "vl")}${fair(m.v, "fv", "ev", "av", "vv")}</div>` : ""}
     ${ed && hayJug ? `<details class="m-jug"${abierto ? " open" : ""}><summary>Jugadores: ✋ aires · 🎯 eliminaciones · 🟩 verdes</summary>
-      <div class="m-jug-in"><div><h4 class="note">${esc(nom(c, m.l))}</h4>${filas(m.l) || `<p class="note">Sin jugadores apuntados.</p>`}</div><div><h4 class="note">${esc(nV)}</h4>${filas(m.v) || `<p class="note">Sin jugadores apuntados.</p>`}</div></div></details>` : ""}
+      <div class="m-jug-in"><div><h4 class="note">${esc(nL)}</h4>${filas(m.l) || `<p class="note">Sin jugadores apuntados.</p>`}</div><div><h4 class="note">${esc(nV)}</h4>${filas(m.v) || `<p class="note">Sin jugadores apuntados.</p>`}</div></div></details>` : ""}
   </article>`;
 }
 function htmlCampeon(c){
@@ -1278,12 +1296,12 @@ function htmlCampeon(c){
 function htmlFinal(c, abiertos){
   const ed = estado.editar, f = finalDe(c), quedan = lista(c).length - jugadosLiga(c);
   if(!f){
-    return `<div class="card vacio"><span class="em">🏟️</span><b>La gran final aún no está creada</b>
-      <p>Se crea con la clasificación de la liga: el 1.º contra el 2.º, y el 3.º contra el 4.º.${quedan ? ` Quedan ${quedan} partidos de liga por jugar.` : ""}</p>
-      ${ed ? `<button class="btn" type="button" data-act="crearFinal">🏁 Crear la gran final</button>` : `<span class="note">Pulsa «Editar resultados» para crearla.</span>`}</div>`;
+    return `<div class="card vacio"><span class="em">🏟️</span><b>La fase final aún no está creada</b>
+      <p>Se crea con la clasificación de la liga: ${C(c).n === 5 ? "primero una eliminatoria previa entre el 4.º y el 5.º; después, semifinales del 1.º contra el ganador de la previa y del 2.º contra el 3.º" : "semifinales del 1.º contra el 4.º y del 2.º contra el 3.º"}, y los ganadores juegan la gran final.${quedan ? ` Quedan ${quedan} partidos de liga por jugar.` : ""}</p>
+      ${ed ? `<button class="btn" type="button" data-act="crearFinal">🏁 Crear la fase final</button>` : `<span class="note">Pulsa «Editar resultados» para crearla.</span>`}</div>`;
   }
   return `${htmlCampeon(c)}<div class="m-grid">${partidosFinal(c).map(m => htmlPartido(c, m, (abiertos || []).indexOf(m.id) >= 0)).join("")}</div>
-    ${ed ? `<p style="margin-top:14px"><button class="btn peligro peq" type="button" data-act="rehacerFinal">Rehacer la gran final</button></p>` : ""}`;
+    ${ed ? `<p style="margin-top:14px"><button class="btn peligro peq" type="button" data-act="rehacerFinal">Rehacer la fase final</button></p>` : ""}`;
 }
 function htmlPartidos(c){
   const cl = C(c), fx = FIXTURES[cl.n], ed = estado.editar;
@@ -1299,7 +1317,7 @@ function htmlPartidos(c){
     });
     out += `</section>`;
   }
-  out += `<section class="jor rv"><h2>Gran final<small>Sesión 5</small></h2><div id="finalBloque">${htmlFinal(c)}</div></section>`;
+  out += `<section class="jor rv"><h2>Fase final<small>Sesión 5</small></h2><div id="finalBloque">${htmlFinal(c)}</div></section>`;
   if(ed) out += `<p><button class="btn peligro peq" type="button" data-act="borrarTodo">🗑️ Borrar todos los resultados de la Liga de ${c}º</button></p>`;
   return out;
 }
@@ -1331,7 +1349,7 @@ function htmlResumen(c){
     </div>
     <div class="card rv" style="--i:1"><div class="sec-h" style="margin-bottom:6px"><h3 style="margin:0">${prox.length ? `Próximos partidos · Ronda ${prox[0].r + 1}` : "Liga terminada"}</h3><a class="mas-link" href="${enlaceLiga(c, "partidos")}">Ir a partidos →</a></div>
       ${prox.length ? `<ul class="lista">${prox.map(m => `<li><div class="duelo">${eq(c, m.l)}<span class="r vs">VS</span>${eq(c, m.v)}</div></li>`).join("")}</ul>`
-        : `<p class="muted">${finalDe(c) ? "¡Ya está creada la gran final!" : "Se han jugado todos los partidos. ¡Toca crear la gran final!"}</p>`}
+        : `<p class="muted">${finalDe(c) ? "¡Ya está creada la fase final!" : "Se han jugado todos los partidos. ¡Toca crear la fase final!"}</p>`}
     </div>
     <div class="card rv"><h3>Últimos resultados</h3>
       ${ult.length ? `<ul class="lista">${ult.map(m => { const a = leer(c, m); return `<li><div class="duelo">${eq(c, m.l)}<span class="r">${a.pl} : ${a.pv}</span>${eq(c, m.v)}</div></li>`; }).join("")}</ul>` : `<p class="muted">Todavía no hay partidos jugados.</p>`}
@@ -1522,7 +1540,7 @@ function normAuto(d){
   const o = {};
   if(!d || typeof d !== "object") return o;
   Object.keys(d).slice(0, 40).forEach(k => {
-    if(!/^([45]-\d-\d|F[45][ftq])$/.test(k) || !d[k] || typeof d[k] !== "object") return;
+    if(!/^([45]-\d-\d|F[45][a-z])$/.test(k) || !d[k] || typeof d[k] !== "object") return;
     const x = {};
     ["l","v"].forEach(s => {
       const e = d[k][s];
@@ -1663,7 +1681,7 @@ document.addEventListener("click", e => {
       break;
     }
     case "mas": case "menos": {
-      if(!m || m.v === null) break;
+      if(!m || !listo(m)) break;
       const a = paraEditar(c, m), k = b.dataset.lado === "l" ? "pl" : "pv";
       if(act === "mas"){
         if(!empezado(a)){ a.pl = 0; a.pv = 0; }
@@ -1675,7 +1693,7 @@ document.addEventListener("click", e => {
       break;
     }
     case "tog": case "extra": {
-      if(!m || m.v === null) break;
+      if(!m || !listo(m)) break;
       const a = paraEditar(c, m), k = b.dataset.k;
       let on;
       if(act === "tog"){ const i = +b.dataset.i; a[k][i] = !a[k][i]; on = a[k][i]; } else { a[k] = !a[k]; on = a[k]; }
@@ -1683,14 +1701,14 @@ document.addEventListener("click", e => {
       break;
     }
     case "cnt": {
-      if(!m || m.v === null) break;
+      if(!m || !listo(m)) break;
       const a = paraEditar(c, m), k = b.dataset.campo, d = +b.dataset.d;
       a[k] = Math.max(0, Math.min(99, a[k] + d));
       guardar(); repintarPartido(card, c, m, b); if(d > 0) confetiEn(rect, 12);
       break;
     }
     case "jug": {
-      if(!m || m.v === null) break;
+      if(!m || !listo(m)) break;
       const a = paraEditar(c, m), pid = b.dataset.pid, s = b.dataset.s, d = +b.dataset.d;
       if(!a.jug[pid]) a.jug[pid] = { a:0, e:0, v:0 };
       a.jug[pid][s] = Math.max(0, Math.min(99, a.jug[pid][s] + d));
@@ -1705,18 +1723,18 @@ document.addEventListener("click", e => {
       });
       break;
     case "borrarTodo":
-      confirmar(`Borrar la Liga de ${c}º`, "Se borrarán todos los resultados, el juego limpio, las estadísticas, los puntos de los jugadores, las autoevaluaciones y la gran final de esta liga. Los equipos y jugadores se mantienen.", "Borrar todo", () => {
+      confirmar(`Borrar la Liga de ${c}º`, "Se borrarán todos los resultados, el juego limpio, las estadísticas, los puntos de los jugadores, las autoevaluaciones y la fase final de esta liga. Los equipos y jugadores se mantienen.", "Borrar todo", () => {
         C(c).actas = {}; C(c).final = null; C(c).dojo = normDojo(null); C(c).auto = {}; guardar(); render();
       });
       break;
     case "crearFinal": {
-      const crear = () => { const cl = C(c); cl.final = { n:cl.n, seeds:calcular(c).map(x => x.i), actas:{} }; Object.keys(cl.auto).forEach(k => { if(k[0] === "F") delete cl.auto[k]; }); guardar(); render(); lluvia(); };
+      const crear = () => { const cl = C(c); cl.final = { v:2, n:cl.n, seeds:calcular(c).map(x => x.i), actas:{} }; Object.keys(cl.auto).forEach(k => { if(k[0] === "F") delete cl.auto[k]; }); guardar(); render(); lluvia(); };
       const quedan = lista(c).length - jugadosLiga(c);
-      if(quedan) confirmar("Crear la gran final", `Aún quedan ${quedan} partidos de liga por jugar. La final se creará con la clasificación actual.`, "Crear igualmente", crear); else crear();
+      if(quedan) confirmar("Crear la fase final", `Aún quedan ${quedan} partidos de liga por jugar. Los cruces se harán con la clasificación actual.`, "Crear igualmente", crear); else crear();
       break;
     }
     case "rehacerFinal":
-      confirmar("Rehacer la gran final", "Se borrarán los resultados de la final y se volverá a crear con la clasificación actual.", "Rehacer", () => { C(c).final = null; Object.keys(C(c).auto).forEach(k => { if(k[0] === "F") delete C(c).auto[k]; }); guardar(); render(); });
+      confirmar("Rehacer la fase final", "Se borrarán los resultados de la fase final y los cruces se volverán a hacer con la clasificación actual.", "Rehacer", () => { C(c).final = null; Object.keys(C(c).auto).forEach(k => { if(k[0] === "F") delete C(c).auto[k]; }); guardar(); render(); });
       break;
     case "mascota": if(tcard && estado.editar){ const abierto = !!$(".picker", tcard); tcard.outerHTML = htmlEquipo(c, ti, !abierto); marcarVisibles(); } break;
     case "elegirMascota":
@@ -1764,7 +1782,7 @@ document.addEventListener("click", e => {
     case "ceroPuntos":
       confirmar("Poner los puntos a cero", `Se borrarán todos los puntos de los jugadores de la Liga de ${c}º. Los resultados de los partidos no cambian.`, "Poner a cero", () => { C(c).dojo = normDojo(null); guardar(); render(); });
       break;
-    case "autoAbrir": if(m && m.v !== null) abrirAuto(c, m, +b.dataset.eq); break;
+    case "autoAbrir": if(m && listo(m)) abrirAuto(c, m, +b.dataset.eq); break;
     case "autoCara": {
       if(!autoForm) break;
       const q = +b.dataset.q;
@@ -1982,7 +2000,7 @@ function mensajeNube(e){
   if(c === "permission-denied") return "Firebase no da permiso para esta acción. Revisa que las reglas de Firestore estén publicadas.";
   return e && e.message ? String(e.message).slice(0, 200) : "Error desconocido.";
 }
-function ligaParaNube(c){ const o = Object.assign({}, C(c)); delete o.alumnos; delete o.auto; return JSON.stringify(o); }
+function ligaParaNube(c){ ajustarFinales(); const o = Object.assign({}, C(c)); delete o.alumnos; delete o.auto; return JSON.stringify(o); }
 function programarSubida(){ clearTimeout(nube.timer); nube.timer = setTimeout(subir, 700); }
 function fallo(e){ nube.error = mensajeNube(e); pintarNube(); }
 function subir(){
@@ -2049,7 +2067,7 @@ function nubeLiga(c, json, desdeCache){
 function nubeAuto(docs){
   const por = { "4":{}, "5":{}, "6":{} }, ids = new Set();
   docs.forEach(x => {
-    if(!por[x.c] || !/^([45]-\d-\d|F[45][ftq])$/.test(x.k) || (x.s !== "l" && x.s !== "v")) return;
+    if(!por[x.c] || !/^([45]-\d-\d|F[45][a-z])$/.test(x.k) || (x.s !== "l" && x.s !== "v")) return;
     const r = Array.isArray(x.r) && x.r.length === 5 && x.r.every(n => Number.isInteger(n) && n >= 1 && n <= 4) ? x.r.slice() : null;
     (por[x.c][x.k] = por[x.c][x.k] || {})[x.s] = { r, t: x.t || 0 };
     ids.add(x.id);
